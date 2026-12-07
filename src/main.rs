@@ -100,6 +100,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "content": content
                     }));
                 }
+                Some("write") => {
+                    let arguments: serde_json::Value = serde_json::from_str(
+                        tool_call["function"]["arguments"]
+                            .as_str()
+                            .ok_or("Missing function arguments")?,
+                    )?;
+
+                    let file_path = arguments["file_path"].as_str().ok_or("Missing file_path")?;
+                    let content = arguments["content"].as_str().ok_or("Missing file_path")?;
+
+                    tools::write(file_path, content)?;
+
+                    messages.push(json!({
+                    "role": "tool",
+                    "tool_call_id": id,
+                    "content": "Created the file"
+                    }));
+                }
                 _ => {}
             };
         }

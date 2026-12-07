@@ -7,3 +7,9 @@ pub fn read(file_path: &str) -> std::io::Result<String> {
     file.read_to_string(&mut contents)?;
     Ok(contents)
 }
+
+pub fn write(file_path: &str, content: &str) -> std::io::Result<()> {
+    let mut buffer = File::create(file_path)?;
+    buffer.write_all(content.as_bytes())?;
+    Ok(())
+}

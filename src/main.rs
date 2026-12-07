@@ -87,6 +87,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 }
                             }
                         }
+                        },
+                        {
+                        "type": "function",
+                        "function": {
+                            "name": "bash",
+                            "description": "Execute a shell command",
+                            "parameters": {
+                                "type": "object",
+                                "required": ["command"],
+                                "properties": {
+                                    "command": {
+                                    "type": "string",
+                                    "description": "The command to execute"
+                                    }
+                                }
+                            }
+                        }
                         }],
             }))
             .await?;
@@ -129,7 +146,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     )?;
 
                     let file_path = arguments["file_path"].as_str().ok_or("Missing file_path")?;
-                    let content = arguments["content"].as_str().ok_or("Missing file_path")?;
+                    let content = arguments["content"].as_str().ok_or("Missing content")?;
 
                     tools::write(file_path, content)?;
 
@@ -137,6 +154,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "role": "tool",
                     "tool_call_id": id,
                     "content": "Created the file"
+                    }));
+                }
+                Some("bash") => {
+                    let arguments: serde_json::Value = serde_json::from_str(
+                        tool_call["function"]["arguments"]
+                            .as_str()
+                            .ok_or("Missing function arguments")?,
+                    )?;
+
+                    let command = arguments["command"].as_str().ok_or("Missing command")?;
+
+                    let content = match tools::bash(command) {
+                        Ok(output) => format!(
+                            "exit code: {}\nstdout:\n{}\nstderr:\n{}",
+                            output.status.code().unwrap_or(-1),
+                            String::from_utf8_lossy(&output.stdout),
+                            String::from_utf8_lossy(&output.stderr),
+                        ),
+                        Err(e) => format!("failed to run command: {e}"),
+                    };
+
+                    messages.push(json!({
+                    "role": "tool",
+                    "tool_call_id": id,
+                    "content": content
                     }));
                 }
                 _ => {}

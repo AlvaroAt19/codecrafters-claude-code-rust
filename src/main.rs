@@ -40,58 +40,74 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let client = Client::with_config(config);
 
-    #[allow(unused_variables)]
-    let response: Value = client
-        .chat()
-        .create_byot(json!({
-            "messages": [
-                {
-                    "role": "user",
-                    "content": args.prompt
-                }
-            ],
-            "model": model,
-            "tools": [
-                    {
-                    "type": "function",
-                    "function": {
-                        "name": "read",
-                        "description": "Read and return the contents of a file",
-                        "parameters": {
-                        "type": "object",
-                        "properties": {
-                            "file_path": {
-                            "type": "string",
-                            "description": "The path to the file to read"
+    let mut messages = vec![json!({"role":"user","content":args.prompt})];
+
+    let mut response: Value;
+    loop {
+        response = client
+            .chat()
+            .create_byot(json!({
+                "messages": messages,
+                "model": model,
+                "tools": [
+                        {
+                        "type": "function",
+                        "function": {
+                            "name": "read",
+                            "description": "Read and return the contents of a file",
+                            "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "file_path": {
+                                "type": "string",
+                                "description": "The path to the file to read"
+                                }
+                            },
+                            "required": ["file_path"]
                             }
-                        },
-                        "required": ["file_path"]
                         }
-                    }
-                    }],
-        }))
-        .await?;
+                        }],
+            }))
+            .await?;
 
-    // You can use print statements as follows for debugging, they'll be visible when running tests.
-    eprintln!("Logs from your program will appear here!");
+        let msg = &response["choices"][0]["message"];
+        messages.push(msg.clone());
 
-    let tool = &response["choices"][0]["message"]["tool_calls"][0];
-    if tool["type"].as_str() == Some("function") {
-        match tool["function"]["name"].as_str() {
-            Some("read") => {
-                let arguments: serde_json::Value =
-                    serde_json::from_str(tool["function"]["arguments"].as_str().ok_or("")?)?;
-
-                let file_path = arguments["file_path"].as_str().ok_or("Missing file_path")?;
-                tools::read(file_path);
-            }
-            _ => {}
+        let tool_calls = match msg["tool_calls"].as_array() {
+            Some(calls) if !calls.is_empty() => calls,
+            _ => break,
         };
+        for tool_call in tool_calls {
+            let id = tool_call["id"].as_str().unwrap_or_default();
+            if tool_call["type"].as_str() != Some("function") {
+                continue;
+            };
+            match tool_call["function"]["name"].as_str() {
+                Some("read") => {
+                    let arguments: serde_json::Value = serde_json::from_str(
+                        tool_call["function"]["arguments"]
+                            .as_str()
+                            .ok_or("Missing function arguments")?,
+                    )?;
+
+                    let file_path = arguments["file_path"].as_str().ok_or("Missing file_path")?;
+
+                    let content = tools::read(file_path)?;
+
+                    messages.push(json!({
+                    "role": "tool",
+                    "tool_call_id": id,
+                    "content": content
+                    }));
+                }
+                _ => {}
+            };
+        }
     }
 
     if let Some(content) = response["choices"][0]["message"]["content"].as_str() {
         println!("{}", content);
-    }
+    };
 
     Ok(())
 }

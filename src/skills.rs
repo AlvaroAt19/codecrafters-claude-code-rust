@@ -30,7 +30,7 @@ async fn load_skill_metadata(path: &std::path::PathBuf) -> io::Result<Skill> {
     Ok(skill)
 }
 
-pub async fn load_skill_content(skill_name: &str) -> String {
+pub async fn load_skill_content(skill_name: &str, args: Vec<&str>) -> String {
     let Ok(content) =
         tokio::fs::read_to_string(format!(".claude/skills/{}/SKILL.md", skill_name)).await
     else {
@@ -42,7 +42,15 @@ pub async fn load_skill_content(skill_name: &str) -> String {
         return String::from("Unable to parse skill content");
     };
 
-    return result.content;
+    let mut content = result.content;
+    for (i, arg) in args.iter().enumerate() {
+        let sub = format!("${}", i);
+        content = content.replace(&sub, arg);
+    }
+
+    content = content.replace("$ARGUMENTS", &args.join(" "));
+
+    content
 }
 
 impl Skills {

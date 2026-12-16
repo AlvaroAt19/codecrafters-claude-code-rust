@@ -44,14 +44,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut messages =
         vec![json!({"role":"system","content":skills::Skills::init().await.prompt()})];
     if args.prompt.starts_with('/') {
-        let skill_name = args
-            .prompt
-            .split_whitespace()
-            .next()
-            .unwrap_or("")
-            .trim_start_matches('/');
+        let mut args_iter = args.prompt.split_whitespace();
+        let skill_name = args_iter.next().unwrap_or("").trim_start_matches('/');
+        let args = args_iter.collect::<Vec<&str>>();
+        let skill_content = skills::load_skill_content(skill_name, args).await;
 
-        messages.push(json!({"role":"user","content":skills::load_skill_content(skill_name).await}))
+        messages.push(json!({"role":"user","content":skill_content}))
     } else {
         messages.push(json!({"role":"user","content":args.prompt}))
     };

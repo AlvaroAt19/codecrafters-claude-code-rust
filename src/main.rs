@@ -42,8 +42,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::with_config(config);
 
     let mut messages =
-        vec![json!({"role":"system","content":skills::Skills::init().await.prompt().await})];
-    messages.push(json!({"role":"user","content":args.prompt}));
+        vec![json!({"role":"system","content":skills::Skills::init().await.prompt()})];
+    if args.prompt.starts_with('/') {
+        let skill_name = args
+            .prompt
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .trim_start_matches('/');
+
+        messages.push(json!({"role":"user","content":skills::load_skill_content(skill_name).await}))
+    } else {
+        messages.push(json!({"role":"user","content":args.prompt}))
+    };
 
     let mut response: Value;
     loop {

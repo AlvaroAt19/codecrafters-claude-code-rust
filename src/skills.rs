@@ -1,5 +1,5 @@
 use gray_matter::{Matter, ParsedEntity, engine::YAML};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::IgnoredAny};
 use std::io;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -30,7 +30,20 @@ async fn load_skill_metadata(path: &std::path::PathBuf) -> io::Result<Skill> {
     Ok(skill)
 }
 
-//fn load_skill_content() {}
+pub async fn load_skill_content(skill_name: &str) -> String {
+    let Ok(content) =
+        tokio::fs::read_to_string(format!(".claude/skills/{}/SKILL.md", skill_name)).await
+    else {
+        return String::from("No skill found");
+    };
+    let matter = Matter::<YAML>::new();
+
+    let Ok(result) = matter.parse::<IgnoredAny>(&content) else {
+        return String::from("Unable to parse skill content");
+    };
+
+    return result.content;
+}
 
 impl Skills {
     pub async fn init() -> Skills {
@@ -58,12 +71,17 @@ impl Skills {
         Skills { skills: skill_vec }
     }
 
-    pub async fn prompt(&self) -> String {
+    pub fn prompt(&self) -> String {
         let mut prompt = String::new();
-        prompt.push_str("You have access to the following skills:\n\n-");
+
+        if self.skills.len() == 0 as usize {
+            return String::from("You have no skills:");
+        }
+
+        prompt.push_str("You have access to the following skills:\n\n");
 
         for skill in &self.skills {
-            prompt.push_str(&format!("{}: {}\n", skill.name, skill.description));
+            prompt.push_str(&format!("- {}: {}\n", skill.name, skill.description));
         }
 
         prompt

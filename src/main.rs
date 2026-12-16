@@ -1,3 +1,4 @@
+mod skills;
 mod tools;
 
 use async_openai::{Client, config::OpenAIConfig};
@@ -40,7 +41,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let client = Client::with_config(config);
 
-    let mut messages = vec![json!({"role":"user","content":args.prompt})];
+    let mut messages =
+        vec![json!({"role":"system","content":skills::Skills::init().await.prompt().await})];
+    messages.push(json!({"role":"user","content":args.prompt}));
 
     let mut response: Value;
     loop {
@@ -49,62 +52,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .create_byot(json!({
                 "messages": messages,
                 "model": model,
-                "tools": [
-                        {
-                        "type": "function",
-                        "function": {
-                            "name": "read",
-                            "description": "Read and return the contents of a file",
-                            "parameters": {
-                            "type": "object",
-                            "properties": {
-                                "file_path": {
-                                "type": "string",
-                                "description": "The path to the file to read"
-                                }
-                            },
-                            "required": ["file_path"]
-                                }
-                            }
-                        },
-                        {
-                        "type": "function",
-                        "function": {
-                            "name": "write",
-                            "description": "Write content to a file",
-                            "parameters": {
-                                "type": "object",
-                                "required": ["file_path", "content"],
-                                "properties": {
-                                    "file_path": {
-                                    "type": "string",
-                                    "description": "The path of the file to write to"
-                                    },
-                                    "content": {
-                                    "type": "string",
-                                    "description": "The content to write to the file"
-                                    }
-                                }
-                            }
-                        }
-                        },
-                        {
-                        "type": "function",
-                        "function": {
-                            "name": "bash",
-                            "description": "Execute a shell command",
-                            "parameters": {
-                                "type": "object",
-                                "required": ["command"],
-                                "properties": {
-                                    "command": {
-                                    "type": "string",
-                                    "description": "The command to execute"
-                                    }
-                                }
-                            }
-                        }
-                        }],
+                "tools": serde_json::from_str::<serde_json::Value>(tools::TOOLSLIST).unwrap_or(json!([])) ,
             }))
             .await?;
 
@@ -117,71 +65,72 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         for tool_call in tool_calls {
             let id = tool_call["id"].as_str().unwrap_or_default();
-            if tool_call["type"].as_str() != Some("function") {
-                continue;
-            };
-            match tool_call["function"]["name"].as_str() {
-                Some("read") => {
-                    let arguments: serde_json::Value = serde_json::from_str(
-                        tool_call["function"]["arguments"]
-                            .as_str()
-                            .ok_or("Missing function arguments")?,
-                    )?;
+            if tool_call["type"].as_str() == Some("function") {
+                match tool_call["function"]["name"].as_str() {
+                    Some("read") => {
+                        let arguments: serde_json::Value = serde_json::from_str(
+                            tool_call["function"]["arguments"]
+                                .as_str()
+                                .ok_or("Missing function arguments")?,
+                        )?;
 
-                    let file_path = arguments["file_path"].as_str().ok_or("Missing file_path")?;
+                        let file_path =
+                            arguments["file_path"].as_str().ok_or("Missing file_path")?;
 
-                    let content = tools::read(file_path)?;
+                        let content = tools::read(file_path)?;
 
-                    messages.push(json!({
-                    "role": "tool",
-                    "tool_call_id": id,
-                    "content": content
-                    }));
-                }
-                Some("write") => {
-                    let arguments: serde_json::Value = serde_json::from_str(
-                        tool_call["function"]["arguments"]
-                            .as_str()
-                            .ok_or("Missing function arguments")?,
-                    )?;
+                        messages.push(json!({
+                        "role": "tool",
+                        "tool_call_id": id,
+                        "content": content
+                        }));
+                    }
+                    Some("write") => {
+                        let arguments: serde_json::Value = serde_json::from_str(
+                            tool_call["function"]["arguments"]
+                                .as_str()
+                                .ok_or("Missing function arguments")?,
+                        )?;
 
-                    let file_path = arguments["file_path"].as_str().ok_or("Missing file_path")?;
-                    let content = arguments["content"].as_str().ok_or("Missing content")?;
+                        let file_path =
+                            arguments["file_path"].as_str().ok_or("Missing file_path")?;
+                        let content = arguments["content"].as_str().ok_or("Missing content")?;
 
-                    tools::write(file_path, content)?;
+                        tools::write(file_path, content)?;
 
-                    messages.push(json!({
-                    "role": "tool",
-                    "tool_call_id": id,
-                    "content": "Created the file"
-                    }));
-                }
-                Some("bash") => {
-                    let arguments: serde_json::Value = serde_json::from_str(
-                        tool_call["function"]["arguments"]
-                            .as_str()
-                            .ok_or("Missing function arguments")?,
-                    )?;
+                        messages.push(json!({
+                        "role": "tool",
+                        "tool_call_id": id,
+                        "content": "Created the file"
+                        }));
+                    }
+                    Some("bash") => {
+                        let arguments: serde_json::Value = serde_json::from_str(
+                            tool_call["function"]["arguments"]
+                                .as_str()
+                                .ok_or("Missing function arguments")?,
+                        )?;
 
-                    let command = arguments["command"].as_str().ok_or("Missing command")?;
+                        let command = arguments["command"].as_str().ok_or("Missing command")?;
 
-                    let content = match tools::bash(command) {
-                        Ok(output) => format!(
-                            "exit code: {}\nstdout:\n{}\nstderr:\n{}",
-                            output.status.code().unwrap_or(-1),
-                            String::from_utf8_lossy(&output.stdout),
-                            String::from_utf8_lossy(&output.stderr),
-                        ),
-                        Err(e) => format!("failed to run command: {e}"),
-                    };
+                        let content = match tools::bash(command) {
+                            Ok(output) => format!(
+                                "exit code: {}\nstdout:\n{}\nstderr:\n{}",
+                                output.status.code().unwrap_or(-1),
+                                String::from_utf8_lossy(&output.stdout),
+                                String::from_utf8_lossy(&output.stderr),
+                            ),
+                            Err(e) => format!("failed to run command: {e}"),
+                        };
 
-                    messages.push(json!({
-                    "role": "tool",
-                    "tool_call_id": id,
-                    "content": content
-                    }));
-                }
-                _ => {}
+                        messages.push(json!({
+                        "role": "tool",
+                        "tool_call_id": id,
+                        "content": content
+                        }));
+                    }
+                    _ => {}
+                };
             };
         }
     }

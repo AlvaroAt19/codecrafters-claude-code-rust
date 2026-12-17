@@ -40,16 +40,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_api_key(api_key);
 
     let client = Client::with_config(config);
+    let _skills = skills::Skills::init().await;
 
-    let mut messages =
-        vec![json!({"role":"system","content":skills::Skills::init().await.prompt()})];
+    let mut messages = vec![json!({"role":"system","content":_skills.prompt()})];
     if args.prompt.starts_with('/') {
-        let mut args_iter = args.prompt.split_whitespace();
-        let skill_name = args_iter.next().unwrap_or("").trim_start_matches('/');
+        let availiable_skills = _skills.list_names();
+        let mut args_iter = args.prompt.split_whitespace().peekable();
+        let mut skill_chain = Vec::new();
+        while let Some(arg) = args_iter.peek() {
+            if arg.starts_with('/') && availiable_skills.contains(&arg.trim_start_matches('/')) {
+                let skill_name = args_iter.next().unwrap().trim_start_matches('/');
+                skill_chain.push(skill_name);
+                // Processa o comando
+            } else {
+                break;
+            }
+        }
         let args = args_iter.collect::<Vec<&str>>();
-        let skill_content = skills::load_skill_content(skill_name, args).await;
+        for skill_name in skill_chain {
+            let skill_content = skills::load_skill_content(skill_name, &args).await;
 
-        messages.push(json!({"role":"user","content":skill_content}))
+            messages.push(json!({"role":"user","content":skill_content}))
+        }
     } else {
         messages.push(json!({"role":"user","content":args.prompt}))
     };

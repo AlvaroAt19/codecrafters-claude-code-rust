@@ -30,7 +30,7 @@ async fn load_skill_metadata(path: &std::path::PathBuf) -> io::Result<Skill> {
     Ok(skill)
 }
 
-pub async fn load_skill_content(skill_name: &str, args: Vec<&str>) -> String {
+pub async fn load_skill_content(skill_name: &str, args: &Vec<&str>) -> String {
     let Ok(content) =
         tokio::fs::read_to_string(format!(".claude/skills/{}/SKILL.md", skill_name)).await
     else {
@@ -93,5 +93,15 @@ impl Skills {
         }
 
         prompt
+    }
+
+    pub fn list_names(&self) -> Vec<&str> {
+        let mut skill_names = Vec::new();
+
+        for skill in &self.skills {
+            skill_names.push(skill.name.as_str());
+        }
+
+        skill_names
     }
 }

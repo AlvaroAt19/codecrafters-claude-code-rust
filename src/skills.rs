@@ -92,6 +92,8 @@ impl Skills {
             prompt.push_str(&format!("- {}: {}\n", skill.name, skill.description));
         }
 
+        prompt.push_str("If a skill matches the user's request, call the skill tool with its name and follow the instructions it returns.");
+
         prompt
     }
 

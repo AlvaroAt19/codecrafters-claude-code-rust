@@ -56,7 +56,22 @@ pub const TOOLSLIST: &'static str = r#"[{
                                 }
                             }
                         }
-                    }
+                        },
+                        {
+                        "type": "function",
+                        "function": {
+                            "name": "skill",
+                            "description": "Load a skill's instructions into the conversation",
+                            "parameters": {
+                                "type": "object",
+                                "required": ["name"],
+                                "properties": {
+                                "name": { "type": "string", "description": "The name of the skill to use" },
+                                "args": { "type": "string", "description": "Optional arguments for the skill" }
+                                }
+                            }
+                        }
+                        }
 ]"#;
 
 pub fn read(file_path: &str) -> std::io::Result<String> {

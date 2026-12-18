@@ -150,6 +150,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "content": content
                         }));
                     }
+                    Some("skill") => {
+                        let arguments: serde_json::Value = serde_json::from_str(
+                            tool_call["function"]["arguments"]
+                                .as_str()
+                                .ok_or("Missing function arguments")?,
+                        )?;
+
+                        let skill_name = arguments["name"].as_str().ok_or("Missing skill name")?;
+                        let skill_args = arguments["args"]
+                            .as_str()
+                            .unwrap_or("")
+                            .split_whitespace()
+                            .collect();
+
+                        let content = skills::load_skill_content(skill_name, &skill_args).await;
+
+                        messages.push(json!({
+                        "role": "tool",
+                        "tool_call_id": id,
+                        "content": content
+                        }));
+                    }
                     _ => {}
                 };
             };

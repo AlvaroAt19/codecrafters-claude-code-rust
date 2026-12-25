@@ -66,6 +66,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         messages.push(json!({"role":"user","content":args.prompt}))
     };
 
+    let answer = run_agent(&client, &model, &_skills, messages).await?;
+    if !answer.is_empty() {
+        println!("{}", answer);
+    }
+
+    Ok(())
+}
+
+async fn run_agent(
+    client: &Client<OpenAIConfig>,
+    model: &str,
+    skills: &skills::Skills,
+    mut messages: Vec<Value>,
+) -> Result<String, Box<dyn std::error::Error>> {
     let mut response: Value;
     loop {
         response = client
@@ -164,7 +178,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .split_whitespace()
                             .collect();
 
-                        let content = skills::load_skill_content(skill_name, &skill_args).await;
+                        let mut content = skills::load_skill_content(skill_name, &skill_args).await;
+
+                        if skills.is_fork(skill_name) {
+                            // Subagent: fresh history, only the final answer comes back
+                            let sub_messages = vec![json!({"role":"user","content":content})];
+                            content = Box::pin(run_agent(client, model, skills, sub_messages))
+                                .await
+                                .unwrap_or_else(|e| format!("subagent failed: {e}"));
+                        }
 
                         messages.push(json!({
                         "role": "tool",
@@ -178,9 +200,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    if let Some(content) = response["choices"][0]["message"]["content"].as_str() {
-        println!("{}", content);
-    };
+    let content = response["choices"][0]["message"]["content"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
 
-    Ok(())
+    Ok(content)
 }

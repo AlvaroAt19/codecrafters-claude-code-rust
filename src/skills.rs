@@ -6,6 +6,8 @@ use std::io;
 struct Skill {
     name: String,
     description: String,
+    #[serde(default)]
+    context: Option<String>,
 }
 
 pub struct Skills {
@@ -105,5 +107,12 @@ impl Skills {
         }
 
         skill_names
+    }
+
+    pub fn is_fork(&self, name: &str) -> bool {
+        self.skills
+            .iter()
+            .find(|s| s.name == name)
+            .is_some_and(|s| s.context.as_deref() == Some("fork"))
     }
 }
